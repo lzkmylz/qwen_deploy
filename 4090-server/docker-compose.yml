@@ -1,0 +1,38 @@
+version: "3.8"
+
+services:
+  llama-server:
+    image: ghcr.io/ggerganov/llama.cpp:server-cuda
+    container_name: qwen-llama-server
+    runtime: nvidia
+    environment:
+      - CUDA_VISIBLE_DEVICES=0
+      - GGML_CUDA_NO_PINNED=1
+    volumes:
+      - ./models/qwen3.5-27b-gguf:/models:ro
+    command: >
+      -m /models/Qwen3.5-27B-Q4_K_M.gguf
+      --host 0.0.0.0
+      --port 8080
+      -c 262144
+      -n 4096
+      --parallel 1
+      --cont-batching
+      --metrics
+    ports:
+      - "127.0.0.1:8080:8080"
+    ipc: host
+    restart: unless-stopped
+
+  litellm:
+    image: ghcr.io/berriai/litellm:latest
+    container_name: qwen-litellm
+    environment:
+      - LITELLM_PROXY_CONFIG=/config/config.yaml
+    volumes:
+      - ./litellm-config.yaml:/config/config.yaml:ro
+    ports:
+      - "0.0.0.0:4000:4000"
+    depends_on:
+      - llama-server
+    restart: unless-stopped
