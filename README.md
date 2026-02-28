@@ -28,13 +28,15 @@
 ```
 ┌─────────────────┐     ┌─────────────────┐     ┌─────────────────┐
 │  Claude Code    │────▶│   LiteLLM Proxy │────▶│  llama.cpp      │
-│  (工作站)        │     │  (Docker容器)    │     │  (Docker容器)   │
+│  (Windows工作站) │     │  (Docker容器)    │     │  (Docker容器)   │
 │                 │     │                 │     │  Qwen3.5        │
 └─────────────────┘     └─────────────────┘     │  27B / 35B-A3B  │
        │                                        │  Thinking 模式   │
        │              局域网                           │
        └───────────────────────────────────────────────┘
-                      (RTX 4090 服务器)
+                      (Windows 4090 服务器)
+                              + Docker Desktop
+                              + NVIDIA Container Toolkit
 ```
 
 ## 支持的模型
@@ -173,31 +175,37 @@ curl -L -o claude-windows-x64.zip \
 
 ```
 qwen-deploy-offline/
-├── 4090-server/              # 放到 4090 GPU 服务器
+├── 4090-server/              # 放到 Windows 4090 GPU 服务器
 │   ├── models/
-│   │   └── qwen3.5-27b-gguf/ # GGUF 模型文件 (~16.7GB)
-│   │       └── Qwen3.5-27B-Q4_K_M.gguf
+│   │   ├── qwen3.5-27b-gguf/    # Qwen3.5-27B GGUF (~16.7GB)
+│   │   └── qwen3.5-35b-a3b-gguf/ # Qwen3.5-35B-A3B GGUF (~22GB)
 │   ├── llama-cpp.tar.gz      # llama.cpp Docker 镜像
 │   ├── litellm.tar.gz        # LiteLLM Docker 镜像
-│   ├── docker-compose.yml    # Docker Compose 配置
-│   ├── litellm-config.yaml   # LiteLLM 配置
-│   └── start-services.sh     # 启动脚本
+│   ├── docker-compose.yml    # Docker Compose 配置（双模型）
+│   ├── litellm-config.yaml   # 当前使用的模型配置
+│   ├── litellm-config-27b.yaml  # 27B 配置模板
+│   ├── litellm-config-35b.yaml  # 35B-A3B 配置模板
+│   ├── switch-model.sh       # 模型切换脚本
+│   ├── start-services.sh     # 启动脚本
+│   └── docker-setup/         # Docker 环境安装包
+│       ├── DockerDesktopInstaller.exe
+│       ├── wsl2-linux-kernel-x64.msi
+│       └── DOCKER-INSTALL.md
 │
-├── workstation/              # 放到工作站（运行 Claude Code）
+├── workstation/              # 放到 Windows 工作站
 │   ├── claude-binary/        # Claude Code 独立二进制
-│   │   ├── claude            # Linux/macOS 可执行文件
-│   │   └── claude.exe        # Windows 可执行文件
-│   ├── node-linux/           # Node.js (Linux) - 备用方式
-│   ├── node-win.zip          # Node.js (Windows) - 备用方式
-│   ├── node_modules/         # Claude Code npm 依赖 - 备用方式
-│   ├── claude-linux.sh       # Linux 启动脚本 (npm 方式)
-│   ├── claude-linux-binary.sh # Linux 启动脚本 (二进制方式)
-│   └── claude-windows.bat    # Windows 启动脚本
+│   │   ├── claude.exe        # Windows 可执行文件
+│   │   └── claude-windows-binary.bat
+│   ├── java/                 # Java 8 + Maven
+│   ├── dev-tools/            # Rust 交叉编译
+│   ├── git/                  # Git 便携版
+│   ├── vscode/               # VS Code + 插件
+│   └── INSTALL-ALL.bat       # 一键安装脚本
 │
 ├── skills/                   # Claude Code Skills
-│   ├── anthropic-skills/     # 官方 Skills
-│   ├── ecc-skills/           # Everything Claude Code
-│   └── code-review-skill/    # 代码审查 Skill
+│   ├── anthropic-skills/
+│   ├── ecc-skills/
+│   └── code-review-skill/
 │
 └── README.md                 # 本文件
 ```

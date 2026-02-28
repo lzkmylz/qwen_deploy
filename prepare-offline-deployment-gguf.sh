@@ -82,8 +82,123 @@ else
 fi
 echo ""
 
-# 2. 拉取并导出 Docker 镜像
-echo -e "${YELLOW}[3/11] 拉取并导出 Docker 镜像...${NC}"
+# 2b. 下载 Docker 环境安装包（Windows 4090 服务器）
+echo -e "${YELLOW}[4/12] 下载 Docker 环境安装包...${NC}"
+
+mkdir -p "${DEPLOY_DIR}/4090-server/docker-setup"
+cd "${DEPLOY_DIR}/4090-server/docker-setup"
+
+echo "下载 Docker Desktop for Windows..."
+curl -L -o DockerDesktopInstaller.exe \
+    "https://desktop.docker.com/win/main/amd64/Docker%20Desktop%20Installer.exe" \
+    || echo "警告: Docker Desktop 下载失败，请手动下载"
+
+echo "下载 WSL2 Linux 内核更新包..."
+curl -L -o wsl2-linux-kernel-x64.msi \
+    "https://wslstorestorage.blob.core.windows.net/wslblob/wsl2-linux-kernel-x64.msi" \
+    || echo "警告: WSL2 内核更新包下载失败"
+
+echo "下载 NVIDIA Container Toolkit..."
+# NVIDIA Container Toolkit 用于 Docker 中访问 GPU
+curl -L -o nvidia-container-toolkit.exe \
+    "https://github.com/NVIDIA/nvidia-container-toolkit/releases/latest/download/nvidia-container-toolkit-installer.exe" \
+    || echo "警告: NVIDIA Container Toolkit 下载失败"
+
+# 创建 Windows Docker 安装指南
+cat > "${DEPLOY_DIR}/4090-server/docker-setup/DOCKER-INSTALL.md" << 'EOF'
+# Windows Docker 环境离线安装指南
+
+## 安装步骤
+
+### 1. 安装 WSL2（Windows Subsystem for Linux）
+
+以管理员身份打开 PowerShell，运行：
+
+```powershell
+# 启用 WSL
+wsl --install
+
+# 安装 WSL2 Linux 内核更新包
+# 双击运行 wsl2-linux-kernel-x64.msi
+```
+
+重启计算机。
+
+### 2. 安装 Docker Desktop
+
+1. 双击运行 `DockerDesktopInstaller.exe`
+2. 按向导完成安装
+3. 在设置中启用 WSL2 后端
+
+### 3. 安装 NVIDIA Container Toolkit
+
+1. 双击运行 `nvidia-container-toolkit.exe`
+2. 或使用 PowerShell（管理员）：
+   ```powershell
+   .\nvidia-container-toolkit.exe /S
+   ```
+
+### 4. 配置 NVIDIA Docker Runtime
+
+编辑 Docker Desktop 设置：
+1. 打开 Docker Desktop
+2. 设置 (Settings) -> Docker Engine
+3. 添加以下配置：
+
+```json
+{
+  "runtimes": {
+    "nvidia": {
+      "path": "nvidia-container-runtime",
+      "runtimeArgs": []
+    }
+  }
+}
+```
+
+4. 点击 "Apply & Restart"
+
+### 5. 验证安装
+
+```powershell
+# 检查 Docker
+docker --version
+
+# 检查 NVIDIA 运行时
+docker run --rm --runtime=nvidia nvidia/cuda:11.8.0-base-ubuntu22.04 nvidia-smi
+```
+
+## 离线环境注意事项
+
+- 确保 Windows 版本支持 WSL2（Windows 10 版本 2004 及以上，或 Windows 11）
+- 确保已安装 NVIDIA 显卡驱动
+- Docker Desktop 安装后需要联网激活（首次启动），或使用离线许可证
+
+## 常见问题
+
+### 问题1: WSL2 安装失败
+**解决**: 确保虚拟化已在 BIOS 中启用
+
+### 问题2: GPU 无法访问
+**解决**:
+1. 确认 NVIDIA 驱动已安装
+2. 确认 NVIDIA Container Toolkit 已正确安装
+3. 检查 Docker Desktop 设置中是否启用了 WSL2 集成
+
+### 问题3: 镜像加载失败
+**解决**:
+```powershell
+# 手动加载镜像
+docker load -i llama-cpp.tar.gz
+docker load -i litellm.tar.gz
+```
+EOF
+
+echo -e "${GREEN}✓ Docker 环境安装包准备完成${NC}"
+echo ""
+
+# 2c. 拉取并导出 Docker 镜像
+echo -e "${YELLOW}[5/12] 拉取并导出 Docker 镜像...${NC}"
 
 echo "拉取 llama.cpp 镜像 (轻量级)..."
 docker pull ghcr.io/ggerganov/llama.cpp:server-cuda
@@ -101,7 +216,7 @@ echo "  litellm.tar.gz: $(du -h ${DEPLOY_DIR}/4090-server/litellm.tar.gz | cut -
 echo ""
 
 # 3. 生成 Docker Compose 配置 - 支持双模型切换
-echo -e "${YELLOW}[4/12] 生成 Docker Compose 配置...${NC}"
+echo -e "${YELLOW}[6/12] 生成 Docker Compose 配置...${NC}"
 
 cat > "${DEPLOY_DIR}/4090-server/docker-compose.yml" << EOF
 version: "3.8"
@@ -319,7 +434,7 @@ echo "  上下文: ${CONTEXT_SIZE} tokens (256K)"
 echo ""
 
 # 4. 下载 Java 开发环境
-echo -e "${YELLOW}[6/12] 下载 Java 开发环境 (OpenJDK 8 + Maven)...${NC}"
+echo -e "${YELLOW}[7/12] 下载 Java 开发环境 (OpenJDK 8 + Maven)...${NC}"
 
 cd "${DEPLOY_DIR}/workstation/java"
 
@@ -351,7 +466,7 @@ echo -e "${GREEN}✓ Java 开发环境准备完成${NC}"
 echo ""
 
 # 5. 下载 Rust 交叉编译环境
-echo -e "${YELLOW}[6/12] 下载 Rust 交叉编译环境...${NC}"
+echo -e "${YELLOW}[8/12] 下载 Rust 交叉编译环境...${NC}"
 
 cd "${DEPLOY_DIR}/workstation/dev-tools"
 
@@ -421,7 +536,7 @@ echo -e "${GREEN}✓ Rust 交叉编译环境准备完成${NC}"
 echo ""
 
 # 6. 下载 Git
-echo -e "${YELLOW}[7/12] 下载 Git for Windows...${NC}"
+echo -e "${YELLOW}[9/12] 下载 Git for Windows...${NC}"
 
 cd "${DEPLOY_DIR}/workstation/git"
 
@@ -448,7 +563,7 @@ echo -e "${GREEN}✓ Git 准备完成${NC}"
 echo ""
 
 # 7. 下载 VS Code + 插件
-echo -e "${YELLOW}[8/12] 下载 VS Code 及插件...${NC}"
+echo -e "${YELLOW}[10/12] 下载 VS Code 及插件...${NC}"
 
 cd "${DEPLOY_DIR}/workstation/vscode"
 
@@ -545,7 +660,7 @@ echo -e "${GREEN}✓ VS Code 及插件准备完成${NC}"
 echo ""
 
 # 8. 下载 Claude Code 独立二进制
-echo -e "${YELLOW}[9/12] 下载 Claude Code 独立二进制...${NC}"
+echo -e "${YELLOW}[11/12] 下载 Claude Code 独立二进制...${NC}"
 
 cd "${DEPLOY_DIR}/workstation/claude-binary"
 
@@ -614,7 +729,7 @@ echo -e "${GREEN}✓ Claude Code 独立二进制下载完成${NC}"
 echo ""
 
 # 9. 下载 Node.js 便携版
-echo -e "${YELLOW}[10/12] 准备 Node.js (备用)...${NC}"
+echo -e "${YELLOW}[12/12] 准备 Node.js (备用)...${NC}"
 
 cd "${DEPLOY_DIR}/workstation"
 
@@ -641,7 +756,7 @@ echo -e "${GREEN}✓ Node.js 准备完成${NC}"
 echo ""
 
 # 10. 下载所有 Skill
-echo -e "${YELLOW}[11/12] 下载 Skills...${NC}"
+echo -e "${YELLOW}[13/13] 下载 Skills...${NC}"
 
 cd "${DEPLOY_DIR}/skills"
 
@@ -710,7 +825,7 @@ echo -e "${GREEN}✓ 安装脚本生成完成${NC}"
 echo ""
 
 # 12. 生成部署说明文档
-echo -e "${YELLOW}[额外] 生成部署文档...${NC}"
+echo -e "${YELLOW}[13/13] 生成部署文档...${NC}"
 
 cat > "${DEPLOY_DIR}/README.md" << EOF
 # Qwen 3.5 + Claude Code + 开发工具 离线部署包
@@ -758,7 +873,12 @@ qwen-deploy-offline/
 │   ├── litellm-config-27b.yaml   # 27B 配置模板
 │   ├── litellm-config-35b.yaml   # 35B-A3B 配置模板
 │   ├── switch-model.sh       # 模型切换脚本
-│   └── start-services.sh     # 启动脚本
+│   ├── start-services.sh     # 启动脚本
+│   └── docker-setup/         # Docker 环境安装包
+│       ├── DockerDesktopInstaller.exe
+│       ├── wsl2-linux-kernel-x64.msi
+│       ├── nvidia-container-toolkit.exe
+│       └── DOCKER-INSTALL.md
 │
 ├── workstation/              # 放到 Windows 工作站
 │   ├── java/                 # Java 8 + Maven
@@ -795,24 +915,64 @@ qwen-deploy-offline/
 | GGUF 模型 (27B) | ~16.7 GB |
 | GGUF 模型 (35B-A3B) | ~22 GB |
 | Docker 镜像 | ~1.2 GB |
+| Docker Desktop 安装包 | ~600 MB |
+| WSL2 + NVIDIA Toolkit | ~200 MB |
 | Java (JDK + Maven) | ~200 MB |
 | Rust 工具链 | ~500 MB |
 | Git | ~50 MB |
 | VS Code + 插件 | ~200 MB |
 | Claude Code | ~50 MB |
 | Skills | ~50 MB |
-| **总计** | **~41 GB** |
+| **总计** | **~42 GB** |
 
 ## 部署步骤
 
 ### 1. 4090 服务器部署
 
+#### 前提条件：安装 Docker 环境
+
+如果 4090 服务器尚未安装 Docker，请先安装：
+
+**步骤 1：安装 WSL2**
+```powershell
+# 以管理员身份运行 PowerShell
+wsl --install
+# 安装 WSL2 内核更新包
+docker-setup\wsl2-linux-kernel-x64.msi
+```
+
+**步骤 2：安装 Docker Desktop**
+```powershell
+# 运行安装程序
+docker-setup\DockerDesktopInstaller.exe
+```
+
+**步骤 3：安装 NVIDIA Container Toolkit**
+```powershell
+docker-setup\nvidia-container-toolkit.exe
+```
+
+**步骤 4：配置 NVIDIA 运行时**
+打开 Docker Desktop -> Settings -> Docker Engine，添加：
+```json
+{
+  "runtimes": {
+    "nvidia": {
+      "path": "nvidia-container-runtime",
+      "runtimeArgs": []
+    }
+  }
+}
+```
+
+详细说明请参考 `docker-setup/DOCKER-INSTALL.md`
+
 #### 启动服务（默认使用 27B）
 
-\`\`\`bash
+```bash
 cd 4090-server
 ./start-services.sh
-\`\`\`
+```
 
 服务启动后：
 - llama.cpp API: http://localhost:8080
@@ -992,6 +1152,9 @@ echo "  ✓ Qwen 3.5-27B GGUF (Dense, 256K 上下文, Thinking)"
 echo "  ✓ Qwen 3.5-35B-A3B GGUF (MoE, 256K 上下文, Thinking)"
 echo "  ✓ 模型切换脚本 (switch-model.sh)"
 echo "  ✓ llama.cpp + LiteLLM Docker 镜像"
+echo "  ✓ Docker Desktop for Windows (安装包)"
+echo "  ✓ WSL2 Linux 内核更新包"
+echo "  ✓ NVIDIA Container Toolkit"
 echo "  ✓ OpenJDK 8 + Maven"
 echo "  ✓ Rust + aarch64-musl 交叉编译"
 echo "  ✓ Git for Windows"
