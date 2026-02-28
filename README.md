@@ -4,6 +4,10 @@
 
 基于 Docker 在一台不联网的 RTX 4090 显卡电脑上部署 Qwen 3.5 大模型，为局域网办公环境提供服务，支持在局域网环境使用 Claude Code。
 
+**支持双模型切换:**
+- **Qwen3.5-27B** (Dense) - 默认，速度更快
+- **Qwen3.5-35B-A3B** (MoE) - 总参数更大
+
 ## 方案选型
 
 ### 为什么选择 GGUF + llama.cpp？
@@ -25,23 +29,73 @@
 ┌─────────────────┐     ┌─────────────────┐     ┌─────────────────┐
 │  Claude Code    │────▶│   LiteLLM Proxy │────▶│  llama.cpp      │
 │  (工作站)        │     │  (Docker容器)    │     │  (Docker容器)   │
-│                 │     │                 │     │  Qwen3.5-27B    │
-└─────────────────┘     └─────────────────┘     │  GGUF Q4_K_M    │
+│                 │     │                 │     │  Qwen3.5        │
+└─────────────────┘     └─────────────────┘     │  27B / 35B-A3B  │
        │                                        │  Thinking 模式   │
        │              局域网                           │
        └───────────────────────────────────────────────┘
                       (RTX 4090 服务器)
 ```
 
+## 支持的模型
+
+| 模型 | 总参数量 | 激活参数量 | Q4 大小 | 4090 性能 | 架构 |
+|-----|---------|-----------|---------|----------|------|
+| **Qwen3.5-27B** (默认) | 27B | 27B (Dense) | ~16.7GB | ⭐⭐⭐⭐⭐ | Dense |
+| **Qwen3.5-35B-A3B** | 35B | 3B (MoE) | ~22GB | ⭐⭐⭐ | MoE |
+
+**选择建议：**
+- **27B**: 速度更快，显存占用低，推荐日常使用
+- **35B-A3B**: MoE架构，总参数更大，适合需要更大模型能力的场景
+
+**注意：** 两个模型无法同时加载（4090 24GB 显存限制），需手动切换。
+
+## 模型切换
+
+### 使用切换脚本
+
+```bash
+cd 4090-server
+
+# 切换到 35B-A3B
+./switch-model.sh 35b
+docker-compose down && docker-compose up -d
+
+# 切换回 27B
+./switch-model.sh 27b
+docker-compose down && docker-compose up -d
+```
+
+### 手动切换
+
+1. 编辑 `docker-compose.yml`：
+   - 注释当前启用的 `llama-server-27b` 或 `llama-server-35b`
+   - 取消注释另一个服务
+   - 修改 `litellm` 的 `depends_on` 指向启用的服务
+
+2. 复制对应的 LiteLLM 配置：
+   ```bash
+   cp litellm-config-27b.yaml litellm-config.yaml  # 或 litellm-config-35b.yaml
+   ```
+
+3. 重启服务：
+   ```bash
+   docker-compose down && docker-compose up -d
+   ```
+
 ## 组件说明
 
-### 1. 模型: Qwen3.5-27B-GGUF
+### 1. 模型: Qwen3.5-27B-GGUF / Qwen3.5-35B-A3B-GGUF
 
-- **来源**: `unsloth/Qwen3.5-27B-GGUF` (HuggingFace)
+- **来源**: `unsloth/Qwen3.5-27B-GGUF` / `unsloth/Qwen3.5-35B-A3B-GGUF` (HuggingFace)
 - **量化级别**: Q4_K_M
-- **文件大小**: ~16.7 GB
+- **文件大小**:
+  - 27B: ~16.7 GB
+  - 35B-A3B: ~22 GB
 - **上下文长度**: 256K tokens (262144)
-- **显存需求**: ~20-22GB (RTX 4090 24GB 可运行，但 256K 上下文时 KV cache 占用较多)
+- **显存需求**:
+  - 27B: ~18-20GB
+  - 35B-A3B: ~22-24GB
 - **Thinking 能力**: ✅ **支持**，可通过参数启用/禁用思考模式
 
 ### Thinking 模式说明
